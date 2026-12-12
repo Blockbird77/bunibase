@@ -442,7 +442,8 @@ export default function App() {
                           <td>KES {pay.rate_per_kg}</td>
                           <td className="fw-bold text-success"> KES {parseFloat(pay.total_payout).toLocaleString()}</td>
                           <td>
-                            <button className={`btn btn-sm ${pay.is_paid ? "btn-success" : "btn-outline-warning"}`} 
+                            <button className={`btn btn-sm ${pay.is_paid ? "btn-success" : "btn-outline-warning"}`}
+                            disabled={pay.is_paid} 
                             onClick={() => togglePaidStatus(pay)}>
                               {pay.is_paid ? "Paid ✓" : "Mark Paid"}
                             </button>

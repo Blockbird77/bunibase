@@ -94,6 +94,12 @@ export default function App() {
   };
 
   const togglePaidStatus = async (item) => {
+    const isConfirmed = window.confirm(
+      "Confirm making this wage as Paid?\n\nOnce confirmed, this payout is permanently locked and cannot be undone."
+    );
+
+    if (!isConfirmed) return;
+    
     await axios.patch(`${API_BASE}/payroll/${item.id}/`, { is_paid: !item.is_paid });
     fetchAllData();
   };

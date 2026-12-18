@@ -16,6 +16,8 @@ class FarmInput(models.Model):
     unit = models.CharField(max_length=20, default='kg')
     unit_cost = models.DecimalField(max_digits=10, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
+    is_deleted = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     def save(self, *args, **kwargs):
         is_new = self.pk is None
@@ -46,9 +48,18 @@ class Expense(models.Model):
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     date = models.DateTimeField(default=timezone.now)
     notes = models.TextField(blank=True, null=True)
+    # Audit fields: keeps original entries permanent even when deleted from dashboard
+    is_deleted = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-date', '-id']
+
+    def delete(self, *args, **kwargs):
+        # Soft delete so records remain in an original entries tab
+        self.is_deleted = True
+        self.deleted_at = timezone.now()
+        self.save
 
     def __str__(self):
         return f"{self.title} - KES {self.amount}"

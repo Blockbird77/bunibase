@@ -3,12 +3,29 @@ import axios from "axios";
 
 const API_BASE = "http://127.0.0.1:8000/api";
 
+const MONTHS = [
+  { value: "0", label: "January"},
+  { value: "1", label: "February"},
+  { value: "2", label: "March"},
+  { value: "3", label: "April"},
+  { value: "4", label: "May"},
+  { value: "5", label: "June"},
+  { value: "6", label: "July"},
+  { value: "7", label: "August"},
+  { value: "8", label: "September"},
+  { value: "9", label: "October"},
+  { value: "10", label: "November"},
+  { value: "11", label: "December"},
+];
+
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [inputs, setInputs] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [activities, setActivities] = useState([]);
   const [payrolls, setPayrolls] = useState([]);
+  const [selectedMonth,setSelectedMonth] = useState("all");
+  const [selectedYear, setSelectedYear] = useState("all");
 
   const [inputForm, setInputForm] = useState({
     name: "",
@@ -115,9 +132,51 @@ export default function App() {
     fetchAllData();
   };
 
-  const totalExpenses = expenses.reduce((sum,item) => sum + parseFloat(item.amount || 0), 0);
-  const totalKilos = payrolls.reduce((sum,item) => sum + parseFloat(item.kilos_picked || 0), 0);
-  const totalPayroll = payrolls.reduce((sum,item) => sum + parseFloat(item.total_payout || 0), 0);
+  const getYearStr = (dateStr) => {
+    if (!dateStr) return "";
+    const d = new Date(dateStr);
+    return isNaN(d.getTime()) ? String(dateStr).slice(0, 4) : String(d.getFullYear());
+  };
+  
+  const getMonthIndexStr = (dateStr) => {
+    if (!dateStr) return "";
+    const d = new Date(dateStr);
+    return isNaN(d.getTime())
+      ? String(parseInt(String(dateStr).slice(5, 7), 10) -1)
+      : String(d.getMonth());
+  };
+
+  const availableYears = Array.from(
+    new Set(
+      [
+       String(new Date().getFullYear()),
+        ...expenses.map((e) => getYearStr(e.date)),
+        ...inputs.map((i) => getYearStr(i.created_at)),
+        ...activities.map((a) => getYearStr(a.date)),
+        ...payrolls.map((p) => getYearStr(p.date)),
+      ].filter((yr) => /^\d{4}$/.test(yr))
+    )
+  ).sort((a, b) => b - a);
+
+  const matchesPeriod = (dateStr) => {
+    if (!dateStr) return true;
+    const monthMatch = 
+      selectedMonth === "all" || getMonthIndexStr(dateStr) === selectedMonth;
+    const yearMatch =
+      selectedYear === "all" || getYearStr(dateStr) === selectedYear;
+    return monthMatch && yearMatch;
+  };
+
+  const activeExpenses = expenses.filter((ex) => !ex.is_deleted && matchesPeriod(ex.date));
+  const originalExpenses = expenses.filter((ex) => matchesPeriod(ex.date));
+  const filteredInputs = inputs.filter((inp) => !inp.is_deleted && matchesPeriod(inp.created_at));
+  const originalInputs = inputs.filter((inp) => matchesPeriod(inp.created_at));
+  const filteredActivities = activities.filter((act) => matchesPeriod(act.date));
+  const filteredPayrolls = payrolls.filter((pay) => matchesPeriod(pay.date));
+
+  const totalExpenses = activeExpenses.reduce((sum, item) => sum + parseFloat(item.amount || 0), 0);
+  const totalKilos = filteredPayrolls.reduce((sum,item) => sum + parseFloat(item.kilos_picked || 0), 0);
+  const totalPayroll = filteredPayrolls.reduce((sum,item) => sum + parseFloat(item.total_payout || 0), 0);
   const liveCalcPreview = 
     (parseFloat(payrollForm.kilos_picked) || 0) * (parseFloat(payrollForm.rate_per_kg) ||0); 
   
@@ -132,6 +191,7 @@ export default function App() {
               { key: "inputs", label: "Farm Inputs" },
               { key: "activities", label: "Activity Logs" },
               { key: "payroll", label: "Harvest-to-Payroll" },
+              { key: "originals", label: "🔒 Original Entries"},
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -147,6 +207,44 @@ export default function App() {
 
       <div className="container pb-5">
         <div className="row g-3 mb-4">
+        <div className="card border-0 shadow-sm bg-white mb-4">
+          <div className="card-body py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span className="fw-bold text-muted small text-uppercase">
+              📅 Filter Records & Totals by Period:
+            </span>
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              <select className="form-select form-select-sm w-auto" value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}>
+                  <option value="all">All Months</option>
+                  {MONTHS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+
+                <select name="form-select form-select-sm w-auto" value={selectedYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}>
+                    <option value="all">All Year</option>
+                    {availableYears.map((yr) => (
+                      <option key={yr}value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+
+                  {(selectedMonth !== "all" || selectedYear !== "all") && (
+                    <button type="button" className="btn btn-sm btn-outline-secondary" 
+                      onClick={() => {
+                        setSelectedMonth("all");
+                        setSelectedYear("all");
+                      }}>
+                      Reset
+                    </button>
+                  )}
+            </div>
+          </div>
+        </div>
           <div className="col-md-4">
             <div className="card border-0 shadow-sm bg-white ">
               <div className="card-body">
@@ -222,7 +320,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {expenses.map((ex) => (
+                      {activeExpenses.map((ex) => (
                         <tr key={ex.id}>
                           <td>{new Date(ex.date).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}</td>
                           <td>{ex.title}</td>
@@ -288,14 +386,16 @@ export default function App() {
                   <table className="table table-hover mb-0">
                     <thead className="table-light">
                       <tr>
+                        <th>Date Logged</th>
                         <th>Input</th>
                         <th>Category</th>
                         <th>Remaining Stock</th>
                         <th>Unit Cost</th>
+                        <th>Void</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {inputs.map((inp) => (
+                      {filteredInputs.map((inp) => (
                         <tr key={inp.id}>
                           <td className="fw-bold">{inp.name}</td>
                           <td>{inp.unit}</td>
@@ -304,7 +404,10 @@ export default function App() {
                               {inp.quantity_in_stock} {inp.unit}
                             </span>
                           </td>
-                          <td>KES {inp.unit_cost}</td>
+                          <td>KES {parseFloat(inp.unit_cost).toLocaleString()}</td>
+                          <td>
+                            <button type="button" className="btn btn-sm btn-outline-danger" title="Void mistaken stock entry" onClick={() => handleDelete("inputs", inp.id)}>Void</button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -337,10 +440,12 @@ export default function App() {
                       <label className="form-label">Input Used (Auto-deducts stock)</label>
                       <select className="form-select" value={activityForm.input_used} onChange={(e) => setActivityForm({ ...activityForm, input_used: e.target.value})}>
                         <option value="">-- None --</option>
-                        {inputs.map((inp) => (
-                          <option key={inp.id} value={inp.id}>
-                            {inp.name} ({inp.quantity_in_stock} {inp.unit} left)
-                          </option>
+                        {inputs
+                          .filter((inp) => !inp.is_deleted)
+                          .map((inp) => (
+                           <option key={inp.id} value={inp.id}>
+                             {inp.name} ({inp.quantity_in_stock} {inp.unit} left)
+                           </option>
                         ))}
                       </select>
                     </div>
@@ -375,7 +480,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {activities.map((act) => (
+                      {filteredActivities.map((act) => (
                         <tr key={act.id}>
                           <td>{new Date(act.date).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}</td>
                           <td className="fw-bold">{act.activity_type}</td>
@@ -440,7 +545,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {payrolls.map((pay) => (
+                      {filteredPayrolls.map((pay) => (
                         <tr key={pay.id}>
                           <td>{new Date(pay.date).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" })}</td>
                           <td className="fw-bold">{pay.labourer_name}</td>
@@ -462,6 +567,104 @@ export default function App() {
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === "originals" && (
+          <>
+            {/* 1. Original Expense Entries */}
+            <div className="card shadow-sm border-0">
+              <div className="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                <span>🔒 Original Expense Entries (Immutable Audit Ledger)</span> 
+                <span className="badge bg-dark">Read-Only • Cannot Be Edited or Deleted</span>
+              </div>
+              <div className="table-responsive">
+                <table className="table table-hover mb-0">
+                  <thead className="table-light">
+                    <tr>
+                      <th>Date Logged</th>
+                      <th>Original Title</th>
+                      <th>Category</th>
+                      <th>Original Amount</th>
+                      <th>Dashboard Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {originalExpenses.map((ex) => (
+                      <tr key={ex.id} className={ex.is_deleted ? "table-danger" : ""}>
+                        <td>
+                          {new Date(ex.date).toLocaleDateString("en-KE", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </td>
+                        <td className="fw-bold">{ex.title}</td>
+                        <td>
+                          <span className="badge bg-secondary">{ex.category}</span>
+                        </td>
+                        <td className="fw-bold">KES {parseFloat(ex.amount).toLocaleString()}</td>
+                        <td>
+                          {ex.is_deleted ? (
+                            <span className="badge bg-danger">Deleted from Dashboard</span>
+                          ) : (
+                            <span className="badge bg-success">Active on Dashboard</span>  
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 2. Original Farm Input Purchases */}
+            <div className="card shadow-sm border-0 mt-4">
+              <div className="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                <span>🔒 Original Farm Input Purchases (Immutable Stock Audit)</span>
+                <span className="badge bg-dark">Read-Only • Full Stock History</span>
+              </div>
+              <div className="table-responsive">
+                <table className="table table-hover mb-0">
+                  <thead className="table-light">
+                    <tr>
+                      <th>Date Logged</th>
+                      <th>Input Name</th>
+                      <th>Category</th>
+                      <th>Quantity</th>
+                      <th>Unit Cost</th>
+                      <th>Inventory Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {originalInputs.map((inp) => (
+                      <tr key={inp.id} className={inp.is_deleted ? "table-danger" : ""}>
+                        <td>
+                          {new Date(inp.created_at).toLocaleDateString("en-KE", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </td>
+                        <td className="fw-bold">{inp.name}</td>
+                        <td>{inp.category}</td>
+                        <td>
+                          {inp.quantity_in_stock} {inp.unit}
+                        </td>
+                        <td>KES {parseFloat(inp.unit_cost).toLocaleString()}</td>
+                        <td>
+                          {inp.is_deleted ? (
+                            <span className="badge bg-danger">Voided by Manager</span>
+                          ) : (
+                            <span className="badge ng-success">Active in Store</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>

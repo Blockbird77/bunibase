@@ -655,7 +655,7 @@ export default function App() {
                           {inp.is_deleted ? (
                             <span className="badge bg-danger">Voided by Manager</span>
                           ) : (
-                            <span className="badge ng-success">Active in Store</span>
+                            <span className="badge bg-success">Active in Store</span>
                           )}
                         </td>
                       </tr>
